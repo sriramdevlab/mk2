@@ -134,33 +134,6 @@ extern BMI088_Data_Fusion_t fused_data;
 
 typedef enum
 {
-    IMU_DMA_IDLE = 0,
-
-    IMU1_ACC_START,
-    IMU1_ACC_WAIT,
-
-    IMU1_GYRO_START,
-    IMU1_GYRO_WAIT,
-
-    IMU2_ACC_START,
-    IMU2_ACC_WAIT,
-
-    IMU2_GYRO_START,
-    IMU2_GYRO_WAIT,
-
-    IMU3_ACC_START,
-    IMU3_ACC_WAIT,
-
-    IMU3_GYRO_START,
-    IMU3_GYRO_WAIT,
-
-    IMU_DMA_FUSION,
-    IMU_DMA_LOG
-
-} IMU_DMA_State_t;
-
-typedef enum
-{
     BMI088_DMA_IDLE = 0,
     BMI088_DMA_BUSY,
     BMI088_DMA_COMPLETE,
@@ -193,8 +166,6 @@ typedef struct
     BMI088_Data_t converted;
 
 } BMI088_DMA_Context_t;
-
-extern volatile IMU_DMA_State_t imu_dma_state;
 
 HAL_StatusTypeDef BMI088_Init(BMI088_Handle_t *imu);
 
@@ -234,7 +205,7 @@ void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi);
  HAL_StatusTypeDef IMU_DMA_StartAccel(uint8_t index);
  HAL_StatusTypeDef IMU_DMA_StartGyro(uint8_t index);
  HAL_StatusTypeDef IMU_DMA_StoreResult(uint8_t index);
- void IMU_DMA_Task(void);
+ void IMU_DMA_Abort(void);
 
 
 #endif /* INC_BMI088_H_ */

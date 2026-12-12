@@ -7,13 +7,10 @@
 
 
 #include "bmi088.h"
-#include "csv_log.h"
-#include "sd_log.h"
 #include "stm32h7xx_it.h"
+#include "rtos.h"
 BMI088_DMA_Context_t *active_dma_context = NULL;
 BMI088_DMA_Context_t imu_dma_context;
-char csv_buffer[LOG_BUFFER];
-int frame_length;
 static void BMI088_AccSelect(BMI088_Handle_t *imu)
 {
     HAL_GPIO_WritePin(imu->acc_cs_port,
@@ -430,6 +427,8 @@ void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
     active_dma_context->state = BMI088_DMA_COMPLETE;
 
     active_dma_context = NULL;
+
+    App_RTOS_SpiEventFromISR(BMI088_DMA_COMPLETE);
 }
 
 HAL_StatusTypeDef BMI088_ReadAccel_DMA(
@@ -593,6 +592,24 @@ void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
 
     active_dma_context->state = BMI088_DMA_ERROR;
     active_dma_context = NULL;
+
+    App_RTOS_SpiEventFromISR(BMI088_DMA_ERROR);
+}
+
+/* Task context: recover from a transfer that never completed */
+void IMU_DMA_Abort(void)
+{
+    BMI088_DMA_Context_t *ctx = &imu_dma_context;
+
+    if (ctx->imu != NULL)
+    {
+        (void)HAL_SPI_Abort(ctx->imu->spi);
+        BMI088_AccDeselect(ctx->imu);
+        BMI088_GyroDeselect(ctx->imu);
+    }
+
+    active_dma_context = NULL;
+    ctx->state = BMI088_DMA_ERROR;
 }
 
  HAL_StatusTypeDef IMU_DMA_StartAccel(uint8_t index)
@@ -658,168 +675,4 @@ void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
     }
 
     return HAL_OK;
-}
- void IMU_DMA_Task(void)
-{
-    HAL_StatusTypeDef status;
-
-    switch (imu_dma_state)
-    {
-        case IMU1_ACC_START:
-            status = IMU_DMA_StartAccel(0);
-            if (status == HAL_OK)
-                imu_dma_state = IMU1_ACC_WAIT;
-            else
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU1_ACC_WAIT:
-            if (imu_dma_context.state == BMI088_DMA_COMPLETE)
-            {
-                if (IMU_DMA_StoreResult(0) == HAL_OK)
-                    imu_dma_state = IMU1_GYRO_START;
-                else
-                    imu_dma_state = IMU_DMA_IDLE;
-            }
-            else if (imu_dma_context.state == BMI088_DMA_ERROR)
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU1_GYRO_START:
-            status = IMU_DMA_StartGyro(0);
-            if (status == HAL_OK)
-                imu_dma_state = IMU1_GYRO_WAIT;
-            else
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU1_GYRO_WAIT:
-            if (imu_dma_context.state == BMI088_DMA_COMPLETE)
-            {
-                if (IMU_DMA_StoreResult(0) == HAL_OK)
-                    imu_dma_state = IMU2_ACC_START;
-                else
-                    imu_dma_state = IMU_DMA_IDLE;
-            }
-            else if (imu_dma_context.state == BMI088_DMA_ERROR)
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU2_ACC_START:
-            status = IMU_DMA_StartAccel(1);
-            if (status == HAL_OK)
-                imu_dma_state = IMU2_ACC_WAIT;
-            else
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU2_ACC_WAIT:
-            if (imu_dma_context.state == BMI088_DMA_COMPLETE)
-            {
-                if (IMU_DMA_StoreResult(1) == HAL_OK)
-                    imu_dma_state = IMU2_GYRO_START;
-                else
-                    imu_dma_state = IMU_DMA_IDLE;
-            }
-            else if (imu_dma_context.state == BMI088_DMA_ERROR)
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU2_GYRO_START:
-            status = IMU_DMA_StartGyro(1);
-            if (status == HAL_OK)
-                imu_dma_state = IMU2_GYRO_WAIT;
-            else
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU2_GYRO_WAIT:
-            if (imu_dma_context.state == BMI088_DMA_COMPLETE)
-            {
-                if (IMU_DMA_StoreResult(1) == HAL_OK)
-                    imu_dma_state = IMU3_ACC_START;
-                else
-                    imu_dma_state = IMU_DMA_IDLE;
-            }
-            else if (imu_dma_context.state == BMI088_DMA_ERROR)
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU3_ACC_START:
-            status = IMU_DMA_StartAccel(2);
-            if (status == HAL_OK)
-                imu_dma_state = IMU3_ACC_WAIT;
-            else
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU3_ACC_WAIT:
-            if (imu_dma_context.state == BMI088_DMA_COMPLETE)
-            {
-                if (IMU_DMA_StoreResult(2) == HAL_OK)
-                    imu_dma_state = IMU3_GYRO_START;
-                else
-                    imu_dma_state = IMU_DMA_IDLE;
-            }
-            else if (imu_dma_context.state == BMI088_DMA_ERROR)
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU3_GYRO_START:
-            status = IMU_DMA_StartGyro(2);
-            if (status == HAL_OK)
-                imu_dma_state = IMU3_GYRO_WAIT;
-            else
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU3_GYRO_WAIT:
-            if (imu_dma_context.state == BMI088_DMA_COMPLETE)
-            {
-                if (IMU_DMA_StoreResult(2) == HAL_OK)
-                    imu_dma_state = IMU_DMA_FUSION;
-                else
-                    imu_dma_state = IMU_DMA_IDLE;
-            }
-            else if (imu_dma_context.state == BMI088_DMA_ERROR)
-                imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU_DMA_FUSION:
-            fusion(accel_data, gyro_data, &fused_data);
-            imu_dma_state = IMU_DMA_LOG;
-            break;
-
-        case IMU_DMA_LOG:
-            frame_length = csv_log(
-                csv_buffer,
-                sizeof(csv_buffer),
-                accel_data,
-                gyro_data,
-                &fused_data
-            );
-
-            if (frame_length > 0 &&
-                frame_length < sizeof(csv_buffer))
-            {
-            	RAM_Log_Append(csv_buffer, (uint16_t)frame_length);
-            	RAM_LogBuffer_t *ready = RAM_Log_GetReady();
-
-            	if(ready != NULL)
-            	{
-            		FRESULT result = SD_Logger_Write((const char *)ready->data,ready->length);
-            		if(result == FR_OK)
-            		{
-            			RAM_Log_Release(ready);
-            		}
-            	}
-            }
-
-            imu_dma_state = IMU_DMA_IDLE;
-            break;
-
-        case IMU_DMA_IDLE:
-        default:
-            break;
-    }
 }

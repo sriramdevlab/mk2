@@ -27,6 +27,8 @@
 #include "bmi088.h"
 #include "csv_log.h"
 #include "sd_log.h"
+#include "task.h"
+#include "rtos.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -71,11 +73,11 @@ const osThreadAttr_t defaultTask_attributes = {
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* USER CODE BEGIN PV */
-__attribute__((section(".RAM_D2"), aligned(32)))
+// __attribute__((section(".RAM_D2"), aligned(32)))
 
-volatile IMU_DMA_State_t imu_dma_state = IMU_DMA_IDLE;
+// volatile IMU_DMA_State_t imu_dma_state = IMU_DMA_IDLE;
 
-volatile uint8_t sample_ready = 0;
+// volatile uint8_t sample_ready = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -98,7 +100,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
     if (htim->Instance == TIM6)
     {
-        sample_ticks++;
+        App_RTOS_SampleTickFromISR();
     }
 }
 
@@ -183,17 +185,21 @@ int main(void)
   }
 
   SD_Logger_Init();
-  RAM_Log_Init();
+//  RAM_Log_Init();
 
   if (HAL_TIM_Base_Start_IT(&htim6) != HAL_OK)
   {
       Error_Handler();
   }
+ 
+  App_RTOS_Init();
+  vTaskStartScheduler();
+  Error_Handler();
 
   /* USER CODE END 2 */
 
   /* Init scheduler */
-  osKernelInitialize();
+  // osKernelInitialize();
 
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
@@ -213,7 +219,7 @@ int main(void)
 
   /* Create the thread(s) */
   /* creation of defaultTask */
-  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  // defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -255,23 +261,23 @@ int main(void)
 //
 //
 //    HAL_Delay(100);
-	    if (imu_dma_state == IMU_DMA_IDLE)
-	    {
-	        if (sample_ticks > 0U)
-	        {
-	            __disable_irq();
-
-	            if (sample_ticks > 0U)
-	            {
-	                sample_ticks--;
-	                imu_dma_state = IMU1_ACC_START;
-	            }
-
-	            __enable_irq();
-	        }
-	    }
-
-	    IMU_DMA_Task();
+//	    if (imu_dma_state == IMU_DMA_IDLE)
+//	    {
+//	        if (sample_ticks > 0U)
+//	        {
+//	            __disable_irq();
+//
+//	            if (sample_ticks > 0U)
+//	            {
+//	                sample_ticks--;
+//	                imu_dma_state = IMU1_ACC_START;
+//	            }
+//
+//	            __enable_irq();
+//	        }
+//	    }
+//
+//	    IMU_DMA_Task();
 
 
 
